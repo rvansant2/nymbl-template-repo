@@ -11,18 +11,10 @@ Create a `.env` file in the root directory with the following environment variab
 NODE_ENV=development
 
 # Database Configuration
-DATABASE_URL=postgresql://username:password@localhost:5432/database_name
+DATABASE_URL=postgresql://postgres:password@localhost:5432/arsenal
 
 # Frontend URL
 FRONTEND_URL=http://localhost:3000
-
-# SMTP Email Configuration
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_SECURE=false
-SMTP_USER=your-email@gmail.com
-SMTP_PASS=your-app-password
-SMTP_FROM=your-email@gmail.com
 
 # JWT Authentication
 JWT_SECRET=your_super_secret_jwt_key_here_minimum_32_characters_long
@@ -36,12 +28,6 @@ BCRYPT_ROUNDS=12
 - **`NODE_ENV`**: Application environment (`development` or `production`)
 - **`DATABASE_URL`**: PostgreSQL connection string
 - **`FRONTEND_URL`**: Base URL for the frontend application
-- **`SMTP_HOST`**: SMTP server hostname for email delivery
-- **`SMTP_PORT`**: SMTP server port (587 for TLS)
-- **`SMTP_SECURE`**: Whether to use TLS encryption (`false` for port 587)
-- **`SMTP_USER`**: SMTP authentication username
-- **`SMTP_PASS`**: SMTP authentication password
-- **`SMTP_FROM`**: Default email sender address
 - **`JWT_SECRET`**: Secret key for JWT token signing (minimum 32 characters)
 - **`JWT_ACCESS_EXPIRES_IN`**: Access token expiration time
 - **`JWT_REFRESH_EXPIRES_IN`**: Refresh token expiration time
@@ -113,6 +99,7 @@ features/
 2. **Co-located Functionality**: All related code (components, loaders, actions, types) lives together in the feature folder
 
 3. **Single Responsibility**: Each file handles one specific action or view, making it easier to:
+
    - Find code related to a specific feature
    - Make changes with confidence they're isolated
    - Test individual pieces of functionality
