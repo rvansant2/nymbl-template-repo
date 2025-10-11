@@ -25,6 +25,12 @@ export interface Order {
   customer_id: string;
   order_number: string;
   description?: string | null;
+  subtotal?: string | null;
+  tax_rate?: number | null;
+  tax_amount?: string | null;
+  discount_type?: string | null;
+  discount_value?: number | null;
+  discount_amount?: string | null;
   total_amount?: string | null;
   status?: string | null;
   ship_date?: string | null; // Keep as string to avoid timezone conversion issues
@@ -37,6 +43,12 @@ export interface CreateOrderData {
   customer_id: string;
   order_number: string;
   description?: string;
+  subtotal?: string;
+  tax_rate?: number;
+  tax_amount?: string;
+  discount_type?: string;
+  discount_value?: number;
+  discount_amount?: string;
   total_amount?: string;
   status?: string;
   ship_date?: string;
@@ -50,6 +62,12 @@ export interface UpdateOrderData {
   customer_id?: string;
   order_number?: string;
   description?: string;
+  subtotal?: string;
+  tax_rate?: number;
+  tax_amount?: string;
+  discount_type?: string;
+  discount_value?: number;
+  discount_amount?: string;
   total_amount?: string;
   status?: string;
   ship_date?: string;
@@ -87,6 +105,12 @@ export async function getAllOrders(
         customer_id: order.customer_id,
         order_number: order.order_number,
         description: order.description,
+        subtotal: order.subtotal,
+        tax_rate: order.tax_rate,
+        tax_amount: order.tax_amount,
+        discount_type: order.discount_type,
+        discount_value: order.discount_value,
+        discount_amount: order.discount_amount,
         total_amount: order.total_amount,
         status: order.status,
         ship_date: order.ship_date,
@@ -104,6 +128,12 @@ export async function getAllOrders(
       customer_id: orderData.customer_id,
       order_number: orderData.order_number,
       description: orderData.description,
+      subtotal: orderData.subtotal,
+      tax_rate: orderData.tax_rate ?? null,
+      tax_amount: orderData.tax_amount,
+      discount_type: orderData.discount_type,
+      discount_value: orderData.discount_value ?? null,
+      discount_amount: orderData.discount_amount,
       total_amount: orderData.total_amount,
       status: orderData.status,
       ship_date: orderData.ship_date ? orderData.ship_date.toString() : null,
@@ -131,6 +161,12 @@ export async function getOrderById(id: string): Promise<Order | null> {
         customer_id: order.customer_id,
         order_number: order.order_number,
         description: order.description,
+        subtotal: order.subtotal,
+        tax_rate: order.tax_rate,
+        tax_amount: order.tax_amount,
+        discount_type: order.discount_type,
+        discount_value: order.discount_value,
+        discount_amount: order.discount_amount,
         total_amount: order.total_amount,
         status: order.status,
         ship_date: order.ship_date,
@@ -178,6 +214,12 @@ export async function getOrderById(id: string): Promise<Order | null> {
       customer_id: orderData.customer_id,
       order_number: orderData.order_number,
       description: orderData.description,
+      subtotal: orderData.subtotal,
+      tax_rate: orderData.tax_rate ?? null,
+      tax_amount: orderData.tax_amount,
+      discount_type: orderData.discount_type,
+      discount_value: orderData.discount_value ?? null,
+      discount_amount: orderData.discount_amount,
       total_amount: orderData.total_amount,
       status: orderData.status,
       ship_date: orderData.ship_date ? orderData.ship_date.toString() : null,
@@ -208,6 +250,12 @@ export async function createOrder(
           customer_id: orderData.customer_id,
           order_number: orderData.order_number,
           description: orderData.description || null,
+          subtotal: orderData.subtotal ?? null,
+          tax_rate: orderData.tax_rate ?? null,
+          tax_amount: orderData.tax_amount ?? null,
+          discount_type: orderData.discount_type ?? null,
+          discount_value: orderData.discount_value ?? null,
+          discount_amount: orderData.discount_amount ?? null,
           total_amount: orderData.total_amount || null,
           status: orderData.status || "pending",
           ship_date: orderData.ship_date || null,
@@ -217,6 +265,12 @@ export async function createOrder(
           customer_id: order.customer_id,
           order_number: order.order_number,
           description: order.description,
+          subtotal: order.subtotal,
+          tax_rate: order.tax_rate,
+          tax_amount: order.tax_amount,
+          discount_type: order.discount_type,
+          discount_value: order.discount_value,
+          discount_amount: order.discount_amount,
           total_amount: order.total_amount,
           status: order.status,
           ship_date: order.ship_date,
@@ -257,6 +311,12 @@ export async function createOrder(
         customer_id: newOrder.customer_id,
         order_number: newOrder.order_number,
         description: newOrder.description,
+        subtotal: newOrder.subtotal,
+        tax_rate: newOrder.tax_rate ?? null,
+        tax_amount: newOrder.tax_amount,
+        discount_type: newOrder.discount_type,
+        discount_value: newOrder.discount_value ?? null,
+        discount_amount: newOrder.discount_amount,
         total_amount: newOrder.total_amount,
         status: newOrder.status,
         ship_date: newOrder.ship_date ? newOrder.ship_date.toString() : null,
@@ -292,6 +352,12 @@ export async function updateOrder(
         if (updateData.customer_id !== undefined) updates.customer_id = updateData.customer_id;
         if (updateData.order_number !== undefined) updates.order_number = updateData.order_number;
         if (updateData.description !== undefined) updates.description = updateData.description;
+        if (updateData.subtotal !== undefined) updates.subtotal = updateData.subtotal;
+        if (updateData.tax_rate !== undefined) updates.tax_rate = updateData.tax_rate;
+        if (updateData.tax_amount !== undefined) updates.tax_amount = updateData.tax_amount;
+        if (updateData.discount_type !== undefined) updates.discount_type = updateData.discount_type;
+        if (updateData.discount_value !== undefined) updates.discount_value = updateData.discount_value;
+        if (updateData.discount_amount !== undefined) updates.discount_amount = updateData.discount_amount;
         if (updateData.total_amount !== undefined) updates.total_amount = updateData.total_amount;
         if (updateData.status !== undefined) updates.status = updateData.status;
         if (updateData.ship_date !== undefined) updates.ship_date = updateData.ship_date || null;
@@ -321,6 +387,12 @@ export async function updateOrder(
       if (updateData.customer_id !== undefined) updates.customer_id = updateData.customer_id;
       if (updateData.order_number !== undefined) updates.order_number = updateData.order_number;
       if (updateData.description !== undefined) updates.description = updateData.description;
+      if (updateData.subtotal !== undefined) updates.subtotal = updateData.subtotal;
+      if (updateData.tax_rate !== undefined) updates.tax_rate = updateData.tax_rate;
+      if (updateData.tax_amount !== undefined) updates.tax_amount = updateData.tax_amount;
+      if (updateData.discount_type !== undefined) updates.discount_type = updateData.discount_type;
+      if (updateData.discount_value !== undefined) updates.discount_value = updateData.discount_value;
+      if (updateData.discount_amount !== undefined) updates.discount_amount = updateData.discount_amount;
       if (updateData.total_amount !== undefined) updates.total_amount = updateData.total_amount;
       if (updateData.status !== undefined) updates.status = updateData.status;
       if (updateData.ship_date !== undefined) updates.ship_date = updateData.ship_date || null;

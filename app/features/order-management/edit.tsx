@@ -25,6 +25,7 @@ import {
 } from "@mantine/core";
 import { DateInput } from "@mantine/dates";
 import { parseDateString } from "~/utils/date-formatting";
+import { round2 } from "~/utils/helpers";
 
 export async function loader({ request }: Route.LoaderArgs) {
   const url = new URL(request.url);
@@ -57,6 +58,21 @@ export async function action({ request }: Route.ActionArgs) {
   let total_amount = formData.get("total_amount") as string;
   const status = formData.get("status") as string;
   const ship_date = formData.get("ship_date") as string;
+
+  // new financial fields from form
+  const subtotalRaw = formData.get("subtotal") as string | null;
+  const taxRateRaw = formData.get("tax_rate") as string | null;
+  const taxAmountRaw = formData.get("tax_amount") as string | null;
+  const discountTypeRaw = formData.get("discount_type") as string | null;
+  const discountValueRaw = formData.get("discount_value") as string | null;
+  const discountAmountRaw = formData.get("discount_amount") as string | null;
+
+  const tax_rate = taxRateRaw ? Number(taxRateRaw) : undefined;
+  const subtotal = subtotalRaw ?? undefined;
+  const tax_amount = taxAmountRaw ?? undefined;
+  const discount_type = discountTypeRaw ?? undefined;
+  const discount_value = discountValueRaw ? Number(discountValueRaw) : undefined;
+  const discount_amount = discountAmountRaw ?? undefined;
 
   // Parse line items (JSON serialized from client)
   let line_items: Array<{
@@ -123,8 +139,8 @@ export async function action({ request }: Route.ActionArgs) {
         };
       }
       item.quantity = qty;
-      item.unit_price = parseFloat(up.toFixed(2));
-      item.line_total = parseFloat((qty * up).toFixed(2));
+      item.unit_price = round2(up);
+      item.line_total = round2(qty * up);
       computedTotal += item.line_total;
     }
     total_amount = computedTotal.toFixed(2);
@@ -154,6 +170,14 @@ export async function action({ request }: Route.ActionArgs) {
     status: status || "pending",
     ship_date: ship_date || undefined,
   };
+
+  // include financial breakdown if present
+  if (subtotal !== undefined) updatePayload.subtotal = subtotal;
+  if (tax_rate !== undefined) updatePayload.tax_rate = tax_rate;
+  if (tax_amount !== undefined) updatePayload.tax_amount = tax_amount;
+  if (discount_type !== undefined) updatePayload.discount_type = discount_type;
+  if (discount_value !== undefined) updatePayload.discount_value = discount_value;
+  if (discount_amount !== undefined) updatePayload.discount_amount = discount_amount;
 
   if (line_items.length > 0) {
     // Only include the necessary fields expected by the service (product_id, quantity)
@@ -238,10 +262,54 @@ export default function EditOrder({
     initialLineItems.reduce((acc, it) => acc + (it.line_total || 0), 0)
   );
 
+  // financial UI state
+  const [taxRate, setTaxRate] = useState<number>(
+    order.tax_rate !== undefined && order.tax_rate !== null ? Number(order.tax_rate) : 5
+  );
+  const [discountType, setDiscountType] = useState<string>(
+    order.discount_type || "none"
+  );
+  const [discountValue, setDiscountValue] = useState<number>(
+    order.discount_value !== undefined && order.discount_value !== null ? Number(order.discount_value) : 0
+  );
+  const [discountAmount, setDiscountAmount] = useState<number>(
+    order.discount_amount !== undefined && order.discount_amount !== null ? Number(order.discount_amount) : 0
+  );
+  const [taxAmount, setTaxAmount] = useState<number>(
+    order.tax_amount !== undefined && order.tax_amount !== null ? Number(order.tax_amount) : 0
+  );
+  const [discountedSubtotal, setDiscountedSubtotal] = useState<number>(
+    Number(order.subtotal ?? subtotal)
+  );
+  const [grandTotal, setGrandTotal] = useState<number>(
+    order.total_amount ? Number(order.total_amount) : subtotal
+  );
+
   useEffect(() => {
     const s = lineItems.reduce((acc, it) => acc + (it.line_total || 0), 0);
-    setSubtotal(Number(s.toFixed(2)));
+    setSubtotal(round2(s));
   }, [lineItems]);
+
+  useEffect(() => {
+    const s = subtotal || 0;
+    // compute discount first, cap to subtotal
+    let dAmt = 0;
+    if (discountType === "percentage") {
+      dAmt = round2(s * (Number(discountValue || 0) / 100));
+    } else if (discountType === "fixed") {
+      dAmt = round2(Number(discountValue || 0));
+    }
+    if (dAmt > s) dAmt = round2(s);
+
+    const discounted = round2(s - dAmt);
+    const tAmt = round2(discounted * (Number(taxRate || 0) / 100));
+    const grand = round2(Math.max(0, discounted + tAmt));
+
+    setTaxAmount(tAmt);
+    setDiscountAmount(dAmt);
+    setGrandTotal(grand);
+    setDiscountedSubtotal(discounted);
+  }, [subtotal, taxRate, discountType, discountValue]);
 
   function addLineItem() {
     setLineItems((curr) => [
@@ -485,18 +553,81 @@ export default function EditOrder({
                 />
               </div>
 
-              {/* Total Amount (auto-calculated from line items if present) */}
-              <TextInput
-                label="Total Amount"
-                name="total_amount"
-                type="number"
-                step="0.01"
-                value={subtotal.toFixed(2)}
-                readOnly
-                placeholder="0.00"
-                leftSection={<Text size="sm">$</Text>}
-                description="Auto-calculated from line items"
-              />
+              {/* Financial controls */}
+              <Group grow align="flex-end">
+                <NumberInput
+                  label="Tax Rate (%)"
+                  name="tax_rate"
+                  value={taxRate}
+                  onChange={(v) => setTaxRate(Number(v || 0))}
+                  precision={2}
+                  min={0}
+                />
+                <Select
+                  label="Discount Type"
+                  name="discount_type"
+                  value={discountType}
+                  onChange={(val) => setDiscountType(val || "none")}
+                  data={[
+                    { value: "none", label: "None" },
+                    { value: "percentage", label: "Percentage (%)" },
+                    { value: "fixed", label: "Fixed ($)" },
+                  ]}
+                />
+                <NumberInput
+                  label="Discount Value"
+                  name="discount_value"
+                  value={discountValue}
+                  onChange={(v) => setDiscountValue(Number(v || 0))}
+                  precision={2}
+                  min={0}
+                />
+              </Group>
+
+              {/* Totals display (read-only) */}
+              <Group grow>
+                <TextInput
+                  label="Pre-discount Subtotal"
+                  value={`$${subtotal.toFixed(2)}`}
+                  readOnly
+                />
+                <TextInput
+                  label="Subtotal (after discount)"
+                  value={`$${discountedSubtotal.toFixed(2)}`}
+                  readOnly
+                />
+              </Group>
+
+              <Group grow>
+                <TextInput
+                  label="Tax Amount"
+                  value={`$${taxAmount.toFixed(2)}`}
+                  readOnly
+                />
+                <TextInput
+                  label="Discount Amount"
+                  value={`-$${discountAmount.toFixed(2)}`}
+                  readOnly
+                />
+              </Group>
+
+              <Group>
+                <TextInput
+                  label="Grand Total"
+                  name="total_amount"
+                  value={`$${grandTotal.toFixed(2)}`}
+                  readOnly
+                />
+              </Group>
+
+              {/* Hidden fields submitted to server for authoritative computation */}
+              <input type="hidden" name="subtotal" value={subtotal.toFixed(2)} />
+              <input type="hidden" name="tax_amount" value={taxAmount.toFixed(2)} />
+              <input type="hidden" name="discount_amount" value={discountAmount.toFixed(2)} />
+              <input type="hidden" name="discount_type" value={discountType} />
+              <input type="hidden" name="discount_value" value={discountValue.toString()} />
+              <input type="hidden" name="total_amount" value={grandTotal.toFixed(2)} />
+              <input type="hidden" name="tax_rate" value={taxRate.toString()} />
 
               {/* Status */}
               <Select

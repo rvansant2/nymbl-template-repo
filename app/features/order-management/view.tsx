@@ -56,9 +56,11 @@ export default function ViewOrder({ loaderData }: Route.ComponentProps) {
     );
   };
 
-  const formatPrice = (price: string | null | undefined) => {
-    if (!price) return "N/A";
-    return `$${parseFloat(price).toFixed(2)}`;
+  const formatPrice = (val: string | number | null | undefined) => {
+    if (val === null || val === undefined) return "N/A";
+    const n = Number(val);
+    if (Number.isNaN(n)) return "N/A";
+    return `$${n.toFixed(2)}`;
   };
 
   const getStatusColor = (status: string | null | undefined) => {
@@ -217,11 +219,44 @@ export default function ViewOrder({ loaderData }: Route.ComponentProps) {
                 </Text>
                 <Text size="sm">{customer?.email || "N/A"}</Text>
               </Box>
+
               <Box>
                 <Text size="sm" c="dimmed" fw={500}>
-                  Total Amount
+                  Pre-discount Subtotal
                 </Text>
-                <Text size="lg" fw={600}>
+                <Text size="sm" fw={600}>
+                  {formatPrice(order.subtotal)}
+                </Text>
+              </Box>
+
+              <Box>
+                <Text size="sm" c="dimmed" fw={500}>
+                  Discount
+                </Text>
+                <Text size="sm">
+                  {order.discount_type
+                    ? `${order.discount_type}${order.discount_type === "percentage" && order.discount_value ? ` (${Number(order.discount_value)}%)` : ""}`
+                    : "None"}
+                </Text>
+                <Text size="sm" c="dimmed">
+                  Amount: {order.discount_amount ? <span style={{fontWeight:600}}>{formatPrice(order.discount_amount)}</span> : <span>N/A</span>}
+                </Text>
+              </Box>
+
+              <Box>
+                <Text size="sm" c="dimmed" fw={500}>
+                  Tax Amount
+                </Text>
+                <Text size="sm" fw={600}>
+                  {formatPrice(order.tax_amount)}
+                </Text>
+              </Box>
+
+              <Box>
+                <Text size="sm" c="dimmed" fw={500}>
+                  Grand Total
+                </Text>
+                <Text size="lg" fw={700}>
                   {formatPrice(order.total_amount)}
                 </Text>
               </Box>

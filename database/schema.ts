@@ -1,3 +1,4 @@
+// filepath: 
 import {
   uuid,
   pgTable,
@@ -45,7 +46,17 @@ export const order = pgTable("order", {
     .notNull(),
   order_number: varchar({ length: 50 }).notNull().unique(),
   description: text(),
+  // existing total_amount left as-is for compatibility
   total_amount: varchar({ length: 50 }), // Using varchar for decimal precision
+
+  // NEW financial columns
+  subtotal: numeric({ precision: 12, scale: 2 }),
+  tax_rate: numeric({ precision: 5, scale: 2 }),
+  tax_amount: numeric({ precision: 12, scale: 2 }),
+  discount_type: varchar({ length: 64 }),
+  discount_value: numeric({ precision: 12, scale: 2 }),
+  discount_amount: numeric({ precision: 12, scale: 2 }),
+
   status: varchar({ length: 50 }).default("pending"),
   ship_date: date(),
   created_at: timestamp().defaultNow(),
