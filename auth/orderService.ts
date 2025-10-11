@@ -1,6 +1,6 @@
 import { eq, desc, count } from "drizzle-orm";
 import { database } from "../database/context";
-import { order } from "../database/schema";
+import { order, order_product } from "../database/schema";
 
 /**
  * Order service for handling all order-related database operations.
@@ -10,6 +10,15 @@ import { order } from "../database/schema";
  * - Order creation and retrieval
  * - Order listing with pagination
  */
+
+export interface OrderProduct {
+  id?: string;
+  order_id?: string;
+  product_id: string;
+  quantity: number;
+  created_at?: Date;
+  updated_at?: Date;
+}
 
 export interface Order {
   id: string;
@@ -21,6 +30,7 @@ export interface Order {
   ship_date?: string | null; // Keep as string to avoid timezone conversion issues
   created_at?: Date;
   updated_at?: Date;
+  order_products?: OrderProduct[]; // associated product rows
 }
 
 export interface CreateOrderData {
@@ -30,6 +40,10 @@ export interface CreateOrderData {
   total_amount?: string;
   status?: string;
   ship_date?: string;
+  line_items?: Array<{
+    product_id: string;
+    quantity: number;
+  }>;
 }
 
 export interface UpdateOrderData {
@@ -39,6 +53,10 @@ export interface UpdateOrderData {
   total_amount?: string;
   status?: string;
   ship_date?: string;
+  line_items?: Array<{
+    product_id: string;
+    quantity: number;
+  }>;
 }
 
 /**
@@ -127,6 +145,34 @@ export async function getOrderById(id: string): Promise<Order | null> {
     }
 
     const orderData = orders[0];
+
+    // Load associated order_product rows
+    let products: OrderProduct[] = [];
+    try {
+      const rows = await database()
+        .select({
+          id: order_product.id,
+          order_id: order_product.order_id,
+          product_id: order_product.product_id,
+          quantity: order_product.quantity,
+          created_at: order_product.created_at,
+          updated_at: order_product.updated_at,
+        })
+        .from(order_product)
+        .where(eq(order_product.order_id, orderData.id));
+
+      products = rows.map((r: any) => ({
+        id: r.id,
+        order_id: r.order_id,
+        product_id: r.product_id,
+        quantity: r.quantity,
+        created_at: r.created_at || undefined,
+        updated_at: r.updated_at || undefined,
+      }));
+    } catch (err) {
+      // ignore if table not present or other non-fatal error
+    }
+
     return {
       id: orderData.id,
       customer_id: orderData.customer_id,
@@ -137,6 +183,7 @@ export async function getOrderById(id: string): Promise<Order | null> {
       ship_date: orderData.ship_date ? orderData.ship_date.toString() : null,
       created_at: orderData.created_at || undefined,
       updated_at: orderData.updated_at || undefined,
+      order_products: products,
     };
   } catch (error) {
     console.error("Error getting order by id:", error);
@@ -153,45 +200,73 @@ export async function createOrder(
   orderData: CreateOrderData
 ): Promise<Order | null> {
   try {
-    // Insert order into database
-    const newOrders = await database()
-      .insert(order)
-      .values({
-        customer_id: orderData.customer_id,
-        order_number: orderData.order_number,
-        description: orderData.description || null,
-        total_amount: orderData.total_amount || null,
-        status: orderData.status || "pending",
-        ship_date: orderData.ship_date || null,
-      })
-      .returning({
-        id: order.id,
-        customer_id: order.customer_id,
-        order_number: order.order_number,
-        description: order.description,
-        total_amount: order.total_amount,
-        status: order.status,
-        ship_date: order.ship_date,
-        created_at: order.created_at,
-        updated_at: order.updated_at,
-      });
+    // Insert order and order_product rows in a transaction for atomicity
+    const result = await database().transaction(async (tx) => {
+      const inserted = await tx
+        .insert(order)
+        .values({
+          customer_id: orderData.customer_id,
+          order_number: orderData.order_number,
+          description: orderData.description || null,
+          total_amount: orderData.total_amount || null,
+          status: orderData.status || "pending",
+          ship_date: orderData.ship_date || null,
+        })
+        .returning({
+          id: order.id,
+          customer_id: order.customer_id,
+          order_number: order.order_number,
+          description: order.description,
+          total_amount: order.total_amount,
+          status: order.status,
+          ship_date: order.ship_date,
+          created_at: order.created_at,
+          updated_at: order.updated_at,
+        });
 
-    if (newOrders.length === 0) {
-      return null;
-    }
+      if (!inserted || inserted.length === 0) {
+        throw new Error("Failed to insert order");
+      }
 
-    const newOrder = newOrders[0];
-    return {
-      id: newOrder.id,
-      customer_id: newOrder.customer_id,
-      order_number: newOrder.order_number,
-      description: newOrder.description,
-      total_amount: newOrder.total_amount,
-      status: newOrder.status,
-      ship_date: newOrder.ship_date ? newOrder.ship_date.toString() : null,
-      created_at: newOrder.created_at || undefined,
-      updated_at: newOrder.updated_at || undefined,
-    };
+      const newOrder = inserted[0];
+
+      let insertedProducts: OrderProduct[] = [];
+      if (orderData.line_items && orderData.line_items.length > 0) {
+        const values = orderData.line_items.map((li) => ({
+          order_id: newOrder.id,
+          product_id: li.product_id,
+          quantity: li.quantity,
+          created_at: new Date(),
+          updated_at: new Date(),
+        }));
+
+        await tx.insert(order_product).values(values);
+
+        insertedProducts = values.map((v: any) => ({
+          id: undefined,
+          order_id: v.order_id,
+          product_id: v.product_id,
+          quantity: v.quantity,
+          created_at: v.created_at,
+          updated_at: v.updated_at,
+        }));
+      }
+
+      return {
+        id: newOrder.id,
+        customer_id: newOrder.customer_id,
+        order_number: newOrder.order_number,
+        description: newOrder.description,
+        total_amount: newOrder.total_amount,
+        status: newOrder.status,
+        ship_date: newOrder.ship_date ? newOrder.ship_date.toString() : null,
+        created_at: newOrder.created_at || undefined,
+        updated_at: newOrder.updated_at || undefined,
+        order_products: insertedProducts,
+      } as Order;
+    });
+
+    return result;
   } catch (error) {
     console.error("Error creating order:", error);
     return null;
@@ -209,32 +284,50 @@ export async function updateOrder(
   updateData: UpdateOrderData
 ): Promise<boolean> {
   try {
-    const updates: any = {
-      updated_at: new Date(),
-    };
+    // If line_items present, use transaction to update order and replace order_product rows
+    if (updateData.line_items) {
+      await database().transaction(async (tx) => {
+        const updates: any = { updated_at: new Date() };
 
-    if (updateData.customer_id !== undefined) {
-      updates.customer_id = updateData.customer_id;
-    }
-    if (updateData.order_number !== undefined) {
-      updates.order_number = updateData.order_number;
-    }
-    if (updateData.description !== undefined) {
-      updates.description = updateData.description;
-    }
-    if (updateData.total_amount !== undefined) {
-      updates.total_amount = updateData.total_amount;
-    }
-    if (updateData.status !== undefined) {
-      updates.status = updateData.status;
-    }
-    if (updateData.ship_date !== undefined) {
-      updates.ship_date = updateData.ship_date || null;
-    }
+        if (updateData.customer_id !== undefined) updates.customer_id = updateData.customer_id;
+        if (updateData.order_number !== undefined) updates.order_number = updateData.order_number;
+        if (updateData.description !== undefined) updates.description = updateData.description;
+        if (updateData.total_amount !== undefined) updates.total_amount = updateData.total_amount;
+        if (updateData.status !== undefined) updates.status = updateData.status;
+        if (updateData.ship_date !== undefined) updates.ship_date = updateData.ship_date || null;
 
-    await database().update(order).set(updates).where(eq(order.id, orderId));
+        await tx.update(order).set(updates).where(eq(order.id, orderId));
 
-    return true;
+        // remove existing product associations for this order
+        await tx.delete(order_product).where(eq(order_product.order_id, orderId));
+
+        // insert new associations
+        if (updateData.line_items && updateData.line_items.length > 0) {
+          const values = updateData.line_items.map((li) => ({
+            order_id: orderId,
+            product_id: li.product_id,
+            quantity: li.quantity,
+            created_at: new Date(),
+            updated_at: new Date(),
+          }));
+          await tx.insert(order_product).values(values);
+        }
+      });
+
+      return true;
+    } else {
+      const updates: any = { updated_at: new Date() };
+
+      if (updateData.customer_id !== undefined) updates.customer_id = updateData.customer_id;
+      if (updateData.order_number !== undefined) updates.order_number = updateData.order_number;
+      if (updateData.description !== undefined) updates.description = updateData.description;
+      if (updateData.total_amount !== undefined) updates.total_amount = updateData.total_amount;
+      if (updateData.status !== undefined) updates.status = updateData.status;
+      if (updateData.ship_date !== undefined) updates.ship_date = updateData.ship_date || null;
+
+      await database().update(order).set(updates).where(eq(order.id, orderId));
+      return true;
+    }
   } catch (error) {
     console.error("Error updating order:", error);
     return false;

@@ -2,6 +2,7 @@ import type { Route } from "./+types/view";
 import { useNavigate, Link } from "react-router";
 import { getOrderById } from "../../../auth/orderService";
 import { getCustomerById } from "../../../auth/customerService";
+import { getAllProducts } from "../../../auth/productService";
 import {
   Stack,
   Title,
@@ -15,6 +16,7 @@ import {
   Container,
   Anchor,
   Badge,
+  Table,
 } from "@mantine/core";
 import { FaPencil, FaTrash, FaReceipt } from "react-icons/fa6";
 import { formatDateOnly } from "~/utils/date-formatting";
@@ -35,12 +37,14 @@ export async function loader({ request }: Route.LoaderArgs) {
 
   // Get customer information
   const customer = await getCustomerById(order.customer_id);
+  // load products so we can show product details for associated items
+  const { products } = await getAllProducts({ limit: 1000 });
 
-  return { order, customer };
+  return { order, customer, products };
 }
 
 export default function ViewOrder({ loaderData }: Route.ComponentProps) {
-  const { order, customer } = loaderData;
+  const { order, customer, products } = loaderData;
   const navigate = useNavigate();
 
   const formatDate = (date: Date | undefined) => {
@@ -115,6 +119,45 @@ export default function ViewOrder({ loaderData }: Route.ComponentProps) {
               Edit Order
             </Button>
           </Group>
+        </Paper>
+
+        {/* Products associated with this order */}
+        <Paper shadow="sm" p="md" withBorder>
+          <Title order={4} mb="md">
+            Products
+          </Title>
+          {order.order_products && order.order_products.length > 0 ? (
+            <Table striped>
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th>Unit Price</th>
+                  <th>Quantity</th>
+                  <th>Line Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {order.order_products.map((op) => {
+                  const p = (products || []).find((x: any) => x.id === op.product_id);
+                  const name = p?.name ?? op.product_id;
+                  const unitPrice = p?.price ?? p?.unit_price ?? null;
+                  const lineTotal =
+                    unitPrice != null ? (Number(unitPrice) * (op.quantity || 0)).toFixed(2) : null;
+
+                  return (
+                    <tr key={op.id ?? `${op.product_id}-${op.quantity}`}>
+                      <td>{name}</td>
+                      <td>{unitPrice != null ? `$${Number(unitPrice).toFixed(2)}` : "N/A"}</td>
+                      <td>{op.quantity}</td>
+                      <td>{lineTotal != null ? `$${lineTotal}` : "N/A"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </Table>
+          ) : (
+            <Text c="dimmed">No products associated with this order.</Text>
+          )}
         </Paper>
 
         {/* Detailed Information */}
