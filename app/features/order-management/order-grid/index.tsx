@@ -1,4 +1,4 @@
-import { useMemo, useCallback, useRef } from "react";
+import { useMemo, useCallback, useRef, useState, useEffect } from "react";
 import { AgGridReact } from "ag-grid-react";
 import { order } from "~/database/schema";
 import {
@@ -10,8 +10,18 @@ import {
 } from "ag-grid-community";
 import type { APIResponse } from "./api";
 import { lightTheme, darkTheme } from "~/components/grid/theme";
-import { ActionIcon, Center, Menu } from "@mantine/core";
+import {
+  ActionIcon,
+  Center,
+  Menu,
+  Group,
+  TextInput,
+  Select,
+  Button,
+  Box,
+} from "@mantine/core";
 import { FaEllipsis, FaEye, FaPencil, FaTrash } from "react-icons/fa6";
+import { FaSearch } from "react-icons/fa";
 import { useColorScheme } from "~/theme/ColorSchemeProvider";
 import { useNavigate } from "react-router";
 import { formatDateOnly } from "~/utils/date-formatting";
@@ -103,26 +113,71 @@ export default function OrderGrid() {
   const { resolvedColorScheme, isLoading } = useColorScheme();
   const isDark = resolvedColorScheme === "dark";
 
+  // New filter state
+  const [q, setQ] = useState<string>("");
+  const [debouncedQ, setDebouncedQ] = useState<string>("");
+  const [statusFilter, setStatusFilter] = useState<string | null>(null);
+  const [dateFrom, setDateFrom] = useState<string | null>(null);
+  const [dateTo, setDateTo] = useState<string | null>(null);
+
+  // Debounce search
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQ(q.trim()), 350);
+    return () => clearTimeout(t);
+  }, [q]);
+
   const onGridReady = useCallback((params: GridReadyEvent) => {
+    // Only adjust column sizes here; datasource is applied by the effect below
     params.api.sizeColumnsToFit();
   }, []);
 
-  const getRows = useCallback(async (params: any) => {
-    const { startRow, endRow, successCallback, failCallback } = params;
-    try {
-      const limit = endRow - startRow;
-      const offset = startRow;
-      const response: APIResponse = await fetch(
-        `/api/order-management/order-grid?limit=${limit}&offset=${offset}`
-      ).then((res) => res.json());
-
-      successCallback(response.data, response.rowCount);
-    } catch (error) {
-      console.error("Error fetching orders:", error);
-      failCallback();
+  // When filters change, purge infinite cache to force reload with new filters
+  useEffect(() => {
+    const api = gridRef.current?.api;
+    if (api && api.purgeInfiniteCache) {
+      api.purgeInfiniteCache();
+    } else if (api && api.refreshInfiniteCache) {
+      api.refreshInfiniteCache();
     }
-  }, []);
+  }, [debouncedQ, statusFilter, dateFrom, dateTo]);
 
+  const getRows = useCallback(
+    async (params: any) => {
+      const { startRow, endRow, successCallback, failCallback } = params;
+      try {
+        const limit = Math.max(1, endRow - startRow);
+        const offset = Math.max(0, startRow);
+        const isoDateRegex = /^\d{4}-\d{2}-\d{2}$/;
+        const query = new URLSearchParams({
+          limit: String(limit),
+          offset: String(offset),
+        });
+        if (debouncedQ) query.set("q", debouncedQ);
+        if (statusFilter) query.set("status", statusFilter);
+        if (dateFrom && isoDateRegex.test(dateFrom)) query.set("date_from", dateFrom);
+        if (dateTo && isoDateRegex.test(dateTo)) query.set("date_to", dateTo);
+
+        const sortModel = params.sortModel;
+        if (Array.isArray(sortModel) && sortModel.length > 0) {
+          const s = sortModel[0];
+          if (s.colId) query.set("sort_field", s.colId);
+          if (s.sort) query.set("sort_dir", s.sort);
+        }
+
+        const response: APIResponse = await fetch(
+          `/api/order-management/order-grid?${query.toString()}`
+        ).then((res) => res.json());
+
+        successCallback(response.data, response.rowCount);
+      } catch (error) {
+        console.error("Error fetching orders:", error);
+        failCallback();
+      }
+    },
+    [debouncedQ, statusFilter, dateFrom, dateTo]
+  );
+
+  // Recreate datasource when getRows changes (filters changed)
   const datasource: IDatasource = useMemo(
     () => ({
       getRows,
@@ -130,6 +185,15 @@ export default function OrderGrid() {
     }),
     [getRows]
   );
+
+  // When filters change, tell AG Grid to use the new datasource (reload)
+  useEffect(() => {
+    const api = gridRef.current?.api;
+    if (api) {
+      // For Infinite Row Model, refresh the infinite cache to reload data when filters change
+      api.refreshInfiniteCache();
+    }
+  }, [datasource]);
 
   // Show loading state while color scheme is being determined
   if (isLoading) {
@@ -150,16 +214,73 @@ export default function OrderGrid() {
   }
 
   const grid = (
-    <div style={{ minHeight: "500px", height: "500px", width: "100%" }}>
-      <AgGridReact<Order>
-        ref={gridRef}
-        rowModelType="infinite"
-        cacheBlockSize={50}
-        datasource={datasource}
-        columnDefs={columnDefs}
-        onGridReady={onGridReady}
-        theme={isDark ? darkTheme : lightTheme}
-      />
+    <div>
+      {/* Toolbar: search + filters */}
+      <Box mb="sm">
+        <Group gap="sm" align="center">
+          <TextInput
+            leftSection={<FaSearch size={14} />}
+            placeholder="Search orders (number, description, customer...)"
+            value={q}
+            onChange={(e) => setQ(e.currentTarget.value)}
+            style={{ minWidth: 320 }}
+            size="sm"
+          />
+          <Select
+            placeholder="All statuses"
+            data={[
+              { value: "", label: "All" },
+              { value: "pending", label: "Pending" },
+              { value: "processing", label: "Processing" },
+              { value: "completed", label: "Completed" },
+              { value: "cancelled", label: "Cancelled" },
+            ]}
+            value={statusFilter ?? ""}
+            onChange={(v) => setStatusFilter(v || null)}
+            size="sm"
+            style={{ width: 160 }}
+          />
+          <TextInput
+            placeholder="From (YYYY-MM-DD)"
+            value={dateFrom ?? ""}
+            onChange={(e) => setDateFrom(e.currentTarget.value || null)}
+            size="sm"
+            style={{ width: 140 }}
+          />
+          <TextInput
+            placeholder="To (YYYY-MM-DD)"
+            value={dateTo ?? ""}
+            onChange={(e) => setDateTo(e.currentTarget.value || null)}
+            size="sm"
+            style={{ width: 140 }}
+          />
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setQ("");
+              setDebouncedQ("");
+              setStatusFilter(null);
+              setDateFrom(null);
+              setDateTo(null);
+            }}
+          >
+            Reset
+          </Button>
+        </Group>
+      </Box>
+
+      <div style={{ minHeight: "500px", height: "500px", width: "100%" }}>
+        <AgGridReact<Order>
+          ref={gridRef}
+          rowModelType="infinite"
+          cacheBlockSize={50}
+          datasource={datasource}
+          columnDefs={columnDefs}
+          onGridReady={onGridReady}
+          theme={isDark ? darkTheme : lightTheme}
+        />
+      </div>
     </div>
   );
 
