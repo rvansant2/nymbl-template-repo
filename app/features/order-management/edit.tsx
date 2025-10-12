@@ -59,13 +59,14 @@ export async function action({ request }: Route.ActionArgs) {
   const status = formData.get("status") as string;
   const ship_date = formData.get("ship_date") as string;
 
-  // new financial fields from form
+  // New financial fields from form
   const subtotalRaw = formData.get("subtotal") as string | null;
   const taxRateRaw = formData.get("tax_rate") as string | null;
   const taxAmountRaw = formData.get("tax_amount") as string | null;
   const discountTypeRaw = formData.get("discount_type") as string | null;
   const discountValueRaw = formData.get("discount_value") as string | null;
   const discountAmountRaw = formData.get("discount_amount") as string | null;
+  const discountCodeRaw = formData.get("discount_code") as string | null;
 
   const tax_rate = taxRateRaw ? Number(taxRateRaw) : undefined;
   const subtotal = subtotalRaw ?? undefined;
@@ -171,13 +172,18 @@ export async function action({ request }: Route.ActionArgs) {
     ship_date: ship_date || undefined,
   };
 
-  // include financial breakdown if present
+  // Include financial breakdown if present
   if (subtotal !== undefined) updatePayload.subtotal = subtotal;
   if (tax_rate !== undefined) updatePayload.tax_rate = tax_rate;
   if (tax_amount !== undefined) updatePayload.tax_amount = tax_amount;
   if (discount_type !== undefined) updatePayload.discount_type = discount_type;
   if (discount_value !== undefined) updatePayload.discount_value = discount_value;
   if (discount_amount !== undefined) updatePayload.discount_amount = discount_amount;
+
+  // Include discount code if provided (allow null to clear)
+  if (discountCodeRaw !== null) {
+    updatePayload.discount_code = discountCodeRaw || null;
+  }
 
   if (line_items.length > 0) {
     // Only include the necessary fields expected by the service (product_id, quantity)
@@ -262,7 +268,7 @@ export default function EditOrder({
     initialLineItems.reduce((acc, it) => acc + (it.line_total || 0), 0)
   );
 
-  // financial UI state
+  // Financial UI state
   const [taxRate, setTaxRate] = useState<number>(
     order.tax_rate !== undefined && order.tax_rate !== null ? Number(order.tax_rate) : 5
   );
@@ -285,6 +291,12 @@ export default function EditOrder({
     order.total_amount ? Number(order.total_amount) : subtotal
   );
 
+  // Discount code state
+  const [discountCode, setDiscountCode] = useState<string>(
+    (order.discount_code as string) || ""
+  );
+  const useDiscountCode = discountCode.trim().length > 0;
+
   useEffect(() => {
     const s = lineItems.reduce((acc, it) => acc + (it.line_total || 0), 0);
     setSubtotal(round2(s));
@@ -292,13 +304,37 @@ export default function EditOrder({
 
   useEffect(() => {
     const s = subtotal || 0;
-    // compute discount first, cap to subtotal
     let dAmt = 0;
-    if (discountType === "percentage") {
-      dAmt = round2(s * (Number(discountValue || 0) / 100));
-    } else if (discountType === "fixed") {
-      dAmt = round2(Number(discountValue || 0));
+
+    // If a discount code is present, only *override* when it contains a numeric percentage.
+    // Otherwise fall back to the explicit discount controls so a non-numeric code
+    // (e.g. "NYMBL") doesn't silently disable the configured discount.
+    if (discountCode.trim().length > 0) {
+      const m = discountCode.match(/(\d+(\.\d+)?)/);
+      if (m) {
+        const parsed = Number(m[0]);
+        if (!Number.isNaN(parsed) && parsed > 0) {
+          if (discountType !== "percentage") setDiscountType("percentage");
+          if (discountValue !== parsed) setDiscountValue(parsed);
+          dAmt = round2(s * (parsed / 100));
+        }
+      } else {
+        // Invalid/unknown code -> use explicit discount controls
+        if (discountType === "percentage") {
+          dAmt = round2(s * (Number(discountValue || 0) / 100));
+        } else if (discountType === "fixed") {
+          dAmt = round2(Number(discountValue || 0));
+        }
+      }
+    } else {
+      // No code -> normal behavior
+      if (discountType === "percentage") {
+        dAmt = round2(s * (Number(discountValue || 0) / 100));
+      } else if (discountType === "fixed") {
+        dAmt = round2(Number(discountValue || 0));
+      }
     }
+
     if (dAmt > s) dAmt = round2(s);
 
     const discounted = round2(s - dAmt);
@@ -309,7 +345,7 @@ export default function EditOrder({
     setDiscountAmount(dAmt);
     setGrandTotal(grand);
     setDiscountedSubtotal(discounted);
-  }, [subtotal, taxRate, discountType, discountValue]);
+  }, [subtotal, taxRate, discountType, discountValue, discountCode]);
 
   function addLineItem() {
     setLineItems((curr) => [
@@ -584,6 +620,14 @@ export default function EditOrder({
                 />
               </Group>
 
+              <TextInput
+                label="Discount Code (optional)"
+                name="discount_code"
+                value={discountCode}
+                onChange={(e) => setDiscountCode(e.currentTarget.value)}
+                placeholder="Enter promo/discount code (e.g. NYMBL20)"
+              />
+
               {/* Totals display (read-only) */}
               <Group grow>
                 <TextInput
@@ -628,6 +672,7 @@ export default function EditOrder({
               <input type="hidden" name="discount_value" value={discountValue.toString()} />
               <input type="hidden" name="total_amount" value={grandTotal.toFixed(2)} />
               <input type="hidden" name="tax_rate" value={taxRate.toString()} />
+              <input type="hidden" name="discount_code" value={discountCode} />
 
               {/* Status */}
               <Select

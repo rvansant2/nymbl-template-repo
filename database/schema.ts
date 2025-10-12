@@ -50,6 +50,7 @@ export const order = pgTable("order", {
   total_amount: varchar({ length: 50 }), // Using varchar for decimal precision
 
   // NEW financial columns
+  discount_code: varchar({ length: 255 }),
   subtotal: numeric({ precision: 12, scale: 2 }),
   tax_rate: numeric({ precision: 5, scale: 2 }),
   tax_amount: numeric({ precision: 12, scale: 2 }),

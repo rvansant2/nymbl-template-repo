@@ -28,6 +28,7 @@ export interface Order {
   subtotal?: string | null;
   tax_rate?: number | null;
   tax_amount?: string | null;
+  discount_code?: string | null;
   discount_type?: string | null;
   discount_value?: number | null;
   discount_amount?: string | null;
@@ -45,12 +46,13 @@ export interface CreateOrderData {
   description?: string;
   subtotal?: string;
   tax_rate?: number;
-  tax_amount?: string;
-  discount_type?: string;
-  discount_value?: number;
-  discount_amount?: string;
-  total_amount?: string;
-  status?: string;
+  tax_amount?: string | null;
+  discount_code?: string | null;
+  discount_type?: string | null;
+  discount_value?: number | null;
+  discount_amount?: string | null;
+  total_amount?: string | null;
+  status?: string | null;
   ship_date?: string;
   line_items?: Array<{
     product_id: string;
@@ -64,12 +66,13 @@ export interface UpdateOrderData {
   description?: string;
   subtotal?: string;
   tax_rate?: number;
-  tax_amount?: string;
-  discount_type?: string;
-  discount_value?: number;
-  discount_amount?: string;
-  total_amount?: string;
-  status?: string;
+  tax_amount?: string | null;
+  discount_code?: string | null;
+  discount_type?: string | null;
+  discount_value?: number | null;
+  discount_amount?: string | null;
+  total_amount?: string | null;
+  status?: string | null;
   ship_date?: string;
   line_items?: Array<{
     product_id: string;
@@ -108,6 +111,7 @@ export async function getAllOrders(
         subtotal: order.subtotal,
         tax_rate: order.tax_rate,
         tax_amount: order.tax_amount,
+        discount_code: order.discount_code,
         discount_type: order.discount_type,
         discount_value: order.discount_value,
         discount_amount: order.discount_amount,
@@ -129,10 +133,15 @@ export async function getAllOrders(
       order_number: orderData.order_number,
       description: orderData.description,
       subtotal: orderData.subtotal,
-      tax_rate: orderData.tax_rate ?? null,
+      tax_rate: typeof orderData.tax_rate === "string"
+        ? (orderData.tax_rate !== "" ? Number(orderData.tax_rate) : null)
+        : orderData.tax_rate ?? null,
       tax_amount: orderData.tax_amount,
+      discount_code: orderData.discount_code,
       discount_type: orderData.discount_type,
-      discount_value: orderData.discount_value ?? null,
+      discount_value: typeof orderData.discount_value === "string"
+        ? (orderData.discount_value !== "" ? Number(orderData.discount_value) : null)
+        : orderData.discount_value ?? null,
       discount_amount: orderData.discount_amount,
       total_amount: orderData.total_amount,
       status: orderData.status,
@@ -164,6 +173,7 @@ export async function getOrderById(id: string): Promise<Order | null> {
         subtotal: order.subtotal,
         tax_rate: order.tax_rate,
         tax_amount: order.tax_amount,
+        discount_code: order.discount_code,
         discount_type: order.discount_type,
         discount_value: order.discount_value,
         discount_amount: order.discount_amount,
@@ -215,10 +225,15 @@ export async function getOrderById(id: string): Promise<Order | null> {
       order_number: orderData.order_number,
       description: orderData.description,
       subtotal: orderData.subtotal,
-      tax_rate: orderData.tax_rate ?? null,
+      tax_rate: typeof orderData.tax_rate === "string"
+        ? (orderData.tax_rate !== "" ? Number(orderData.tax_rate) : null)
+        : orderData.tax_rate ?? null,
       tax_amount: orderData.tax_amount,
+      discount_code: orderData.discount_code,
       discount_type: orderData.discount_type,
-      discount_value: orderData.discount_value ?? null,
+      discount_value: typeof orderData.discount_value === "string"
+        ? (orderData.discount_value !== "" ? Number(orderData.discount_value) : null)
+        : orderData.discount_value ?? null,
       discount_amount: orderData.discount_amount,
       total_amount: orderData.total_amount,
       status: orderData.status,
@@ -253,6 +268,7 @@ export async function createOrder(
           subtotal: orderData.subtotal ?? null,
           tax_rate: orderData.tax_rate ?? null,
           tax_amount: orderData.tax_amount ?? null,
+          discount_code: orderData.discount_code || null,
           discount_type: orderData.discount_type ?? null,
           discount_value: orderData.discount_value ?? null,
           discount_amount: orderData.discount_amount ?? null,
@@ -268,6 +284,7 @@ export async function createOrder(
           subtotal: order.subtotal,
           tax_rate: order.tax_rate,
           tax_amount: order.tax_amount,
+          discount_code: order.discount_code,
           discount_type: order.discount_type,
           discount_value: order.discount_value,
           discount_amount: order.discount_amount,
@@ -314,6 +331,7 @@ export async function createOrder(
         subtotal: newOrder.subtotal,
         tax_rate: newOrder.tax_rate ?? null,
         tax_amount: newOrder.tax_amount,
+        discount_code: newOrder.discount_code,
         discount_type: newOrder.discount_type,
         discount_value: newOrder.discount_value ?? null,
         discount_amount: newOrder.discount_amount,
@@ -355,6 +373,7 @@ export async function updateOrder(
         if (updateData.subtotal !== undefined) updates.subtotal = updateData.subtotal;
         if (updateData.tax_rate !== undefined) updates.tax_rate = updateData.tax_rate;
         if (updateData.tax_amount !== undefined) updates.tax_amount = updateData.tax_amount;
+        if (updateData.discount_code !== undefined) updates.discount_code = updateData.discount_code;
         if (updateData.discount_type !== undefined) updates.discount_type = updateData.discount_type;
         if (updateData.discount_value !== undefined) updates.discount_value = updateData.discount_value;
         if (updateData.discount_amount !== undefined) updates.discount_amount = updateData.discount_amount;
@@ -390,6 +409,7 @@ export async function updateOrder(
       if (updateData.subtotal !== undefined) updates.subtotal = updateData.subtotal;
       if (updateData.tax_rate !== undefined) updates.tax_rate = updateData.tax_rate;
       if (updateData.tax_amount !== undefined) updates.tax_amount = updateData.tax_amount;
+      if (updateData.discount_code !== undefined) updates.discount_code = updateData.discount_code;
       if (updateData.discount_type !== undefined) updates.discount_type = updateData.discount_type;
       if (updateData.discount_value !== undefined) updates.discount_value = updateData.discount_value;
       if (updateData.discount_amount !== undefined) updates.discount_amount = updateData.discount_amount;

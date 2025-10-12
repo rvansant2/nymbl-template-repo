@@ -23,7 +23,7 @@ import {
 import { DateInput } from "@mantine/dates";
 import { parseDateString } from "~/utils/date-formatting";
 import React, { useEffect, useState } from "react";
-import { round2 } from "~/utils/helpers";
+import { round2, parseDiscountCode } from "~/utils/helpers";
 
 
 export async function loader({ request }: Route.LoaderArgs) {
@@ -43,6 +43,9 @@ export async function action({ request }: Route.ActionArgs) {
   let total_amount_input = formData.get("total_amount") as string;
   const status = formData.get("status") as string;
   const ship_date_raw = formData.get("ship_date");
+
+  // server-side discount code override (if provided)
+  const discount_code_raw = formData.get("discount_code") as string | null;
 
   // Parse line items (JSON serialized from client)
   let line_items: Array<{
@@ -144,9 +147,22 @@ export async function action({ request }: Route.ActionArgs) {
 
   // Read tax/discount fields from form and compute final totals server-side (authoritative)
   const tax_rate = Number(formData.get("tax_rate") as string) || 0;
-  const discount_type = (formData.get("discount_type") as string) || "none";
+  let discount_type = (formData.get("discount_type") as string) || "none";
   const discount_value_raw = formData.get("discount_value") as string | null;
-  const discount_value = discount_value_raw ? Number(discount_value_raw) : 0;
+  let discount_value = discount_value_raw ? Number(discount_value_raw) : 0;
+
+  // If a discount code is provided, parse a numeric value from it and
+  // treat it as a percentage discount (overrides manual discount fields).
+  if (discount_code_raw && discount_code_raw.trim() !== "") {
+    const m = discount_code_raw.match(/(\d+(\.\d+)?)/);
+    if (m) {
+      const parsed = Number(m[0]);
+      if (!Number.isNaN(parsed) && parsed > 0) {
+        discount_type = "percentage";
+        discount_value = parsed;
+      }
+    }
+  }
 
   // Compute discount first and cap to subtotal
   let discount_amount = 0;
@@ -173,6 +189,7 @@ export async function action({ request }: Route.ActionArgs) {
     tax_amount: tax_amount !== undefined ? tax_amount.toString() : undefined,
     discount_type: discount_type || undefined,
     discount_value: discount_value || undefined,
+    discount_code: discount_code_raw || undefined,
     discount_amount: discount_amount !== undefined ? discount_amount.toString() : undefined,
     total_amount: grand_total !== undefined ? grand_total.toString() : undefined,
     status: status || "pending",
@@ -293,6 +310,11 @@ export default function CreateOrder({
     actionData?.values?.discount_amount ? Number(actionData.values.discount_amount) : 0
   );
 
+  const [discountCode, setDiscountCode] = useState<string>(
+    actionData?.values?.discount_code || ""
+  );
+  const useDiscountCode = discountCode.trim().length > 0;
+
   const [grandTotal, setGrandTotal] = useState<number>(
     actionData?.values?.total_amount ? Number(actionData.values.total_amount) : 0
   );
@@ -306,11 +328,35 @@ export default function CreateOrder({
     const s = subtotal || 0;
     // compute discount first, cap to subtotal
     let dAmt = 0;
-    if (discountType === "percentage") {
-      dAmt = round2(s * (Number(discountValue || 0) / 100));
-    } else if (discountType === "fixed") {
-      dAmt = round2(Number(discountValue || 0));
+    // If a discount code is present, only *override* when it contains a numeric percentage.
+    // Otherwise fall back to the explicit discount controls so a non-numeric code
+    // (e.g. "NYMBL") doesn't silently disable the configured discount.
+    if (discountCode.trim().length > 0) {
+      const m = discountCode.match(/(\d+(\.\d+)?)/);
+      if (m) {
+        const parsed = Number(m[0]);
+        if (!Number.isNaN(parsed) && parsed > 0) {
+          if (discountType !== "percentage") setDiscountType("percentage");
+          if (discountValue !== parsed) setDiscountValue(parsed);
+          dAmt = round2(s * (parsed / 100));
+        }
+      } else {
+        // Invalid/unknown code -> use explicit discount controls
+        if (discountType === "percentage") {
+          dAmt = round2(s * (Number(discountValue || 0) / 100));
+        } else if (discountType === "fixed") {
+          dAmt = round2(Number(discountValue || 0));
+        }
+      }
+    } else {
+      // No code -> normal behavior
+      if (discountType === "percentage") {
+        dAmt = round2(s * (Number(discountValue || 0) / 100));
+      } else if (discountType === "fixed") {
+        dAmt = round2(Number(discountValue || 0));
+      }
     }
+
     if (dAmt > s) dAmt = round2(s);
 
     const discounted = round2(s - dAmt);
@@ -320,9 +366,8 @@ export default function CreateOrder({
     setTaxAmount(tAmt);
     setDiscountAmount(dAmt);
     setGrandTotal(grand);
-    // update discounted subtotal shown in UI
     setDiscountedSubtotal(discounted);
-  }, [subtotal, taxRate, discountType, discountValue]);
+  }, [subtotal, taxRate, discountType, discountValue, discountCode]);
 
   function addLineItem() {
     setLineItems((curr) => [
@@ -545,8 +590,10 @@ export default function CreateOrder({
               <TextInput
                 label="Discount Code (optional)"
                 name="discount_code"
-                defaultValue={actionData?.values?.discount_code || ""}
-                placeholder="Enter promo/discount code"
+                value={discountCode}
+                onChange={(e) => setDiscountCode(e.currentTarget.value)}
+                onBlur={() => parseDiscountCode(discountCode)}
+                placeholder="Enter promo/discount code (e.g. NYMBL20)"
               />
 
               {/* Totals display (read-only) */}
@@ -591,6 +638,7 @@ export default function CreateOrder({
               <input type="hidden" name="discount_amount" value={discountAmount.toFixed(2)} />
               <input type="hidden" name="discount_type" value={discountType} />
               <input type="hidden" name="discount_value" value={discountValue.toString()} />
+              <input type="hidden" name="discount_code" value={discountCode} />
               <input type="hidden" name="total_amount" value={grandTotal.toFixed(2)} />
 
               {/* Status */}

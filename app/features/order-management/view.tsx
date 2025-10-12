@@ -239,7 +239,10 @@ export default function ViewOrder({ loaderData }: Route.ComponentProps) {
                     : "None"}
                 </Text>
                 <Text size="sm" c="dimmed">
-                  Amount: {order.discount_amount ? <span style={{fontWeight:600}}>{formatPrice(order.discount_amount)}</span> : <span>N/A</span>}
+                  Amount: {order.discount_amount ? <span style={{ fontWeight: 600 }}>{formatPrice(order.discount_amount)}</span> : <span>N/A</span>}
+                </Text>
+                <Text size="sm" c="dimmed">
+                  Code: {order.discount_code ? <span style={{ fontWeight: 600 }}>{order.discount_code}</span> : <span>N/A</span>}
                 </Text>
               </Box>
 

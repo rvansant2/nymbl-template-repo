@@ -1,0 +1,1 @@
+ALTER TABLE "order" ADD COLUMN "discount_code" varchar(255);

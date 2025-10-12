@@ -57,6 +57,13 @@
       "when": 1760220465478,
       "tag": "0007_orange_random",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1760294289548,
+      "tag": "0008_nappy_maelstrom",
+      "breakpoints": true
     }
   ]
 }
