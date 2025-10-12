@@ -168,17 +168,26 @@ export async function action({ request }: Route.ActionArgs) {
     customer_id,
     order_number,
     description: description || undefined,
-    subtotal: subtotal || undefined,
+    subtotal: subtotal !== undefined ? subtotal.toString() : undefined,
     tax_rate: tax_rate || undefined,
-    tax_amount: tax_amount || undefined,
+    tax_amount: tax_amount !== undefined ? tax_amount.toString() : undefined,
     discount_type: discount_type || undefined,
     discount_value: discount_value || undefined,
-    discount_amount: discount_amount || undefined,
-    total_amount: grand_total || undefined,
+    discount_amount: discount_amount !== undefined ? discount_amount.toString() : undefined,
+    total_amount: grand_total !== undefined ? grand_total.toString() : undefined,
     status: status || "pending",
     ship_date: ship_date || undefined,
-    // pass line_items if present
-    ...(line_items.length > 0 ? { line_items } : {}),
+    // pass line_items if present, only with required fields and product_id guaranteed
+    ...(line_items.length > 0
+      ? {
+          line_items: line_items
+            .filter((li) => typeof li.product_id === "string" && li.product_id)
+            .map((li) => ({
+              product_id: li.product_id as string,
+              quantity: li.quantity,
+            })),
+        }
+      : {}),
   });
 
   if (!newOrder) {
@@ -195,8 +204,8 @@ export async function action({ request }: Route.ActionArgs) {
     };
   }
 
-  // Redirect back to order management
-  return redirect("/order-management");
+  // Redirect back to order management with notice flag so UI can show toast
+  return redirect("/order-management?notice=order_created");
 }
 
 export default function CreateOrder({
@@ -417,8 +426,8 @@ export default function CreateOrder({
 
               {/* Line Items */}
               <div>
-                <Group position="apart" align="center" mb="xs">
-                  <Text weight={600}>Line Items</Text>
+                <Group justify="space-between" align="center" mb="xs">
+                  <Text fw={600}>Line Items</Text>
                   <Button size="xs" onClick={addLineItem} type="button">
                     + Add Line Item
                   </Button>
@@ -463,7 +472,7 @@ export default function CreateOrder({
                             min={1}
                             value={item.quantity}
                             onChange={(val) =>
-                              updateLineItem(item.id, { quantity: val || 0 })
+                              updateLineItem(item.id, { quantity: Number(val) || 0 })
                             }
                             hideControls
                           />
@@ -471,7 +480,6 @@ export default function CreateOrder({
                         <td>
                           <NumberInput
                             min={0}
-                            precision={2}
                             value={item.unit_price}
                             onChange={(val) =>
                               updateLineItem(item.id, {
@@ -512,7 +520,6 @@ export default function CreateOrder({
                   name="tax_rate"
                   value={taxRate}
                   onChange={(v) => setTaxRate(Number(v || 0))}
-                  precision={2}
                   min={0}
                 />
                 <Select
@@ -531,7 +538,6 @@ export default function CreateOrder({
                   name="discount_value"
                   value={discountValue}
                   onChange={(v) => setDiscountValue(Number(v || 0))}
-                  precision={2}
                   min={0}
                 />
               </Group>

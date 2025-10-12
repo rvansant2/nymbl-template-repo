@@ -205,8 +205,8 @@ export async function action({ request }: Route.ActionArgs) {
     };
   }
 
-  // Redirect back to order management
-  return redirect("/order-management");
+  // Redirect back to order management with notice flag so UI can show toast
+  return redirect("/order-management?notice=order_updated");
 }
 
 type LineItem = {
