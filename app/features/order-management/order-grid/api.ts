@@ -57,10 +57,10 @@ export async function loader({
     }
 
     if (dateFrom) {
-      whereClauses.push(sql`${order.created_at} >= ${dateFrom}`);
+      whereClauses.push(sql`${order.ship_date} >= ${dateFrom}`);
     }
     if (dateTo) {
-      whereClauses.push(sql`${order.created_at} <= ${dateTo}`);
+      whereClauses.push(sql`${order.ship_date} <= ${dateTo}`);
     }
 
     let whereFragment: any = null;

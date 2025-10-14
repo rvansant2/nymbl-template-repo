@@ -78,12 +78,13 @@ const ActionsCellRenderer = (params: any) => {
 // Column Order Defs
 const columnDefs: ColDef<Order>[] = [
   { field: "id", headerName: "ID", hide: true },
-  { field: "order_number", headerName: "Order Number" },
-  { field: "customer_id", headerName: "Customer ID" },
-  { field: "description", headerName: "Description" },
+  { field: "order_number", headerName: "Order Number", sortable: true },
+  { field: "customer_id", headerName: "Customer ID", sortable: true },
+  { field: "description", headerName: "Description", sortable: true },
   {
     field: "total_amount",
     headerName: "Total Amount",
+    sortable: true,
     valueFormatter: (params) =>
       params.value ? `$${parseFloat(params.value).toFixed(2)}` : "",
   },
@@ -91,11 +92,13 @@ const columnDefs: ColDef<Order>[] = [
   {
     field: "ship_date",
     headerName: "Ship Date",
+    sortable: true,
     valueFormatter: (params) => formatDateOnly(params.value),
   },
   {
     field: "created_at",
     headerName: "Created At",
+    sortable: true,
     valueFormatter: (params) =>
       params.value ? new Date(params.value).toLocaleDateString() : "",
   },
@@ -241,18 +244,18 @@ export default function OrderGrid() {
             style={{ width: 160 }}
           />
           <TextInput
-            placeholder="From (YYYY-MM-DD)"
+            placeholder="From Ship Date (YYYY-MM-DD)"
             value={dateFrom ?? ""}
             onChange={(e) => setDateFrom(e.currentTarget.value || null)}
             size="sm"
-            style={{ width: 140 }}
+            style={{ width: 180 }}
           />
           <TextInput
-            placeholder="To (YYYY-MM-DD)"
+            placeholder="To Ship Date (YYYY-MM-DD)"
             value={dateTo ?? ""}
             onChange={(e) => setDateTo(e.currentTarget.value || null)}
             size="sm"
-            style={{ width: 140 }}
+            style={{ width: 180 }}
           />
           <Button
             size="sm"
